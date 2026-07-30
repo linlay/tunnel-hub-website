@@ -63,6 +63,11 @@ describe('App', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: '桌面智能体' })).toBeInTheDocument();
     expect(screen.getByText('desk.m.zenmind.cc')).toBeInTheDocument();
+    const desktopCard = screen.getByRole('article', { name: 'Lin' });
+    expect(within(desktopCard).getByText('三级域名')).toBeInTheDocument();
+    expect(within(desktopCard).getByText('用户名')).toBeInTheDocument();
+    expect(within(desktopCard).getByText('连接身份')).toBeInTheDocument();
+    expect(within(desktopCard).getByText('流量')).toBeInTheDocument();
 
     await act(async () => {
       window.history.pushState({}, '', '/activity');
@@ -222,6 +227,7 @@ function dashboardFixture(overrides: Partial<FetchFixture> = {}): FetchFixture {
     deviceId: 'device_1',
     deviceName: 'mac-mini',
     ownerEmail: 'lin@example.com',
+    ownerName: 'Lin',
     publicHost: 'desk.m.zenmind.cc',
     publicUrl: 'https://desk.m.zenmind.cc',
     tokenId: 'token_1',

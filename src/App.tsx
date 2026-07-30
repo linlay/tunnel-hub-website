@@ -817,53 +817,108 @@ function DesktopsView({
   }, [desktops, query]);
 
   return (
-    <section className="stack">
-      <section className="panel">
+    <section className="stack desktops-view">
+      <section className="panel desktop-filter-panel">
         <SearchField label={t('searchDesktops')} value={query} onChange={setQuery} />
-        <DataTable
-          empty={t('noDesktops')}
-          columns={[t('publicUrl'), t('status'), t('connectionIdentity'), t('traffic'), t('webApp'), '']}
-          rows={visible.map((desktop) => [
-            <HostCell host={desktop.publicHost} url={desktop.publicUrl} t={t} />,
-            <StatusPill
-              label={desktop.online ? t('online') : desktop.tokenActive ? t('offline') : t('disabled')}
-              tone={desktop.online ? 'good' : desktop.tokenActive ? 'warn' : 'off'}
-            />,
-            <div className="table-meta">
-              <strong>{desktopDisplayName(desktop)}</strong>
-              <small>{desktop.remoteAddr || desktop.ownerEmail || desktop.deviceId}</small>
-              <small>{desktop.sessionId ? `${t('currentSession')}: ${shortID(desktop.sessionId)}` : t('noSession')}</small>
-              <small>
-                {t('lastConnected')}: {desktop.lastConnectedAt ? formatTime(desktop.lastConnectedAt, locale) : t('never')}
-              </small>
-            </div>,
-            <TrafficMeta stats={desktop.traffic} t={t} />,
-            formatTemplate(t('webAppsCount'), { count: desktop.webAppCount }),
-            <div className="row-actions">
-              <button
-                aria-label={t('closeConnection')}
-                className="icon"
-                disabled={busy || !desktop.sessionId}
-                title={t('closeConnection')}
-                onClick={() => onClose(desktop)}
-              >
-                <XCircle size={15} />
-              </button>
-              {desktop.tokenActive ? (
-                <button
-                  aria-label={t('deactivateDevice')}
-                  className="icon danger"
-                  disabled={busy}
-                  title={t('deactivateDevice')}
-                  onClick={() => onDeactivate(desktop)}
-                >
-                  <Trash2 size={15} />
-                </button>
-              ) : null}
-            </div>
-          ])}
-        />
       </section>
+
+      {visible.length === 0 ? (
+        <section className="panel">
+          <div className="empty">{t('noDesktops')}</div>
+        </section>
+      ) : (
+        <section className="desktop-grid" aria-label={t('navDesktops')}>
+          {visible.map((desktop) => {
+            const username = desktopUsername(desktop);
+            const statusLabel = desktop.online ? t('online') : desktop.tokenActive ? t('offline') : t('disabled');
+            const statusTone = desktop.online ? 'good' : desktop.tokenActive ? 'warn' : 'off';
+            const cardStatus = desktop.online ? 'is-online' : desktop.tokenActive ? 'is-offline' : 'is-disabled';
+            return (
+              <article className={`desktop-card ${cardStatus}`} aria-label={username} key={desktop.tokenId}>
+                <header className="desktop-card-head">
+                  <div className="desktop-user">
+                    <span className="desktop-avatar" aria-hidden="true">
+                      <UserRound size={19} />
+                    </span>
+                    <div>
+                      <span className="eyebrow">{t('username')}</span>
+                      <h2>{username}</h2>
+                      {desktop.ownerEmail && desktop.ownerEmail !== username ? <small>{desktop.ownerEmail}</small> : null}
+                    </div>
+                  </div>
+                  <StatusPill label={statusLabel} tone={statusTone} />
+                </header>
+
+                <section className="desktop-domain">
+                  <div className="desktop-domain-label">
+                    <Globe2 size={14} />
+                    <span>{t('thirdLevelDomain')}</span>
+                  </div>
+                  <div className="desktop-domain-value">
+                    <a href={desktop.publicUrl || publicURL(desktop.publicHost)} target="_blank" rel="noreferrer">
+                      {desktop.publicHost}
+                    </a>
+                    <button
+                      aria-label={t('copyPublicUrl')}
+                      className="inline-icon"
+                      title={t('copyPublicUrl')}
+                      onClick={() => copyText(desktop.publicUrl || publicURL(desktop.publicHost))}
+                    >
+                      <Link2 size={14} />
+                    </button>
+                  </div>
+                </section>
+
+                <div className="desktop-card-details">
+                  <section className="desktop-detail">
+                    <span>{t('connectionIdentity')}</span>
+                    <strong>{desktopConnectionIdentity(desktop)}</strong>
+                    <small>{desktop.remoteAddr ? `${t('remoteAddress')}: ${desktop.remoteAddr}` : desktop.deviceId}</small>
+                    <small>
+                      {desktop.sessionId ? `${t('currentSession')}: ${shortID(desktop.sessionId)}` : `${t('currentSession')}: ${t('noSession')}`}
+                    </small>
+                    <small>
+                      {t('lastConnected')}: {desktop.lastConnectedAt ? formatTime(desktop.lastConnectedAt, locale) : t('never')}
+                    </small>
+                  </section>
+                  <section className="desktop-detail desktop-traffic">
+                    <span>{t('traffic')}</span>
+                    <TrafficMeta stats={desktop.traffic} t={t} />
+                  </section>
+                </div>
+
+                <footer className="desktop-card-footer">
+                  <span>{formatTemplate(t('webAppsCount'), { count: desktop.webAppCount })}</span>
+                  <div className="desktop-actions">
+                    <button
+                      aria-label={t('closeConnection')}
+                      className="ghost desktop-action"
+                      disabled={busy || !desktop.sessionId}
+                      title={t('closeConnection')}
+                      onClick={() => onClose(desktop)}
+                    >
+                      <XCircle size={15} />
+                      {t('closeConnection')}
+                    </button>
+                    {desktop.tokenActive ? (
+                      <button
+                        aria-label={t('deactivateDevice')}
+                        className="ghost desktop-action danger"
+                        disabled={busy}
+                        title={t('deactivateDevice')}
+                        onClick={() => onDeactivate(desktop)}
+                      >
+                        <Trash2 size={15} />
+                        {t('deactivateDevice')}
+                      </button>
+                    ) : null}
+                  </div>
+                </footer>
+              </article>
+            );
+          })}
+        </section>
+      )}
     </section>
   );
 }
@@ -1433,6 +1488,14 @@ function activityFilterLabel(filter: ActivityObjectType, t: Translator) {
 
 function desktopDisplayName(desktop: DesktopRecord) {
   return desktop.deviceName || desktop.tokenName || desktop.ownerName || desktop.ownerEmail || desktop.deviceId;
+}
+
+function desktopUsername(desktop: DesktopRecord) {
+  return desktop.ownerName || desktop.ownerEmail || desktop.ownerUserId || desktop.deviceName || desktop.deviceId;
+}
+
+function desktopConnectionIdentity(desktop: DesktopRecord) {
+  return desktop.deviceName || desktop.tokenName || desktop.deviceId;
 }
 
 function desktopSearchText(desktop: DesktopRecord) {
