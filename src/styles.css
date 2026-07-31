@@ -403,20 +403,38 @@ code {
 
 .desktop-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
 }
 
 .desktop-card {
   position: relative;
   display: grid;
   min-width: 0;
+  min-height: 158px;
   overflow: hidden;
   border: 1px solid var(--border);
   border-top-width: 3px;
-  border-radius: 12px;
+  border-radius: 10px;
   background: var(--panel);
+  padding: 14px;
   box-shadow: var(--shadow);
+  cursor: pointer;
+  outline: none;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+}
+
+.desktop-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--text) 9%, transparent);
+  transform: translateY(-1px);
+}
+
+.desktop-card:focus-visible {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-strong) 22%, transparent);
 }
 
 .desktop-card.is-online {
@@ -436,15 +454,14 @@ code {
   min-width: 0;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 14px;
-  padding: 17px 18px 14px;
+  gap: 10px;
 }
 
 .desktop-user {
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 11px;
+  gap: 9px;
 }
 
 .desktop-user > div {
@@ -455,11 +472,11 @@ code {
 
 .desktop-avatar {
   display: grid;
-  width: 38px;
-  height: 38px;
+  width: 34px;
+  height: 34px;
   flex: 0 0 auto;
   place-items: center;
-  border-radius: 10px;
+  border-radius: 9px;
   background: var(--accent-soft);
   color: var(--accent);
 }
@@ -474,126 +491,222 @@ code {
 .desktop-user h2 {
   margin: 0;
   color: var(--text);
-  font-size: 17px;
+  font-size: 15px;
   letter-spacing: 0;
+  line-height: 1.2;
 }
 
 .desktop-user small {
   color: var(--muted-2);
-  font-size: 12px;
-}
-
-.desktop-domain {
-  display: grid;
-  gap: 7px;
-  margin: 0 18px;
-  border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--border));
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--accent-soft) 56%, var(--panel));
-  padding: 10px 11px;
-}
-
-.desktop-domain-label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--accent);
   font-size: 11px;
-  font-weight: 850;
 }
 
-.desktop-domain-value {
+.desktop-card .pill {
+  min-width: 46px;
+  height: 22px;
+  padding: 0 7px;
+  font-size: 10px;
+}
+
+.desktop-card-summary {
+  display: grid;
+  min-width: 0;
+  gap: 7px;
+  margin-top: 12px;
+  border-top: 1px solid var(--border-soft);
+  padding-top: 11px;
+}
+
+.desktop-summary-row {
   display: flex;
   min-width: 0;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+  gap: 7px;
+  color: var(--muted);
 }
 
-.desktop-domain-value a {
+.desktop-summary-row svg {
+  flex: 0 0 auto;
+  color: var(--accent);
+}
+
+.desktop-summary-row span {
   min-width: 0;
   overflow: hidden;
   color: var(--text-strong);
-  font-family: "SFMono-Regular", Consolas, monospace;
-  font-size: 13px;
-  font-weight: 800;
-  text-decoration: none;
+  font-size: 12px;
+  font-weight: 750;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.desktop-domain-value a:hover {
-  color: var(--accent);
-  text-decoration: underline;
+.desktop-card-hint {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+  color: var(--muted-2);
 }
 
-.desktop-card-details {
+.desktop-card-hint small {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desktop-card-hint svg {
+  flex: 0 0 auto;
+  transition: transform 160ms ease;
+}
+
+.desktop-card:hover .desktop-card-hint svg {
+  transform: translateX(2px);
+}
+
+body.dialog-open {
+  overflow: hidden;
+}
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(145px, 0.8fr);
-  gap: 0;
-  margin-top: 16px;
-  border-top: 1px solid var(--border-soft);
-  border-bottom: 1px solid var(--border-soft);
+  place-items: center;
+  background: rgba(4, 10, 16, 0.58);
+  padding: 20px;
+  backdrop-filter: blur(4px);
 }
 
-.desktop-detail {
+.desktop-dialog {
+  width: min(680px, 100%);
+  max-height: calc(100vh - 40px);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: var(--popover-shadow);
+}
+
+.desktop-dialog-head {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid var(--border-soft);
+  padding: 18px 20px;
+}
+
+.desktop-dialog-user .desktop-avatar {
+  width: 40px;
+  height: 40px;
+}
+
+.desktop-dialog-user h2 {
+  font-size: 18px;
+}
+
+.desktop-dialog-head-actions,
+.desktop-dialog-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.desktop-dialog-head .icon:focus-visible {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-strong) 22%, transparent);
+  outline: none;
+}
+
+.desktop-dialog-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 16px 20px;
+}
+
+.desktop-dialog-item {
   display: grid;
   min-width: 0;
   align-content: start;
   gap: 4px;
-  padding: 14px 18px;
+  border: 1px solid var(--border-soft);
+  border-radius: 9px;
+  background: var(--panel-soft);
+  padding: 12px;
 }
 
-.desktop-detail > span {
-  margin-bottom: 3px;
+.desktop-dialog-item > span {
   color: var(--muted-2);
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 850;
   text-transform: uppercase;
 }
 
-.desktop-detail > strong,
-.desktop-detail > small {
+.desktop-dialog-item > strong,
+.desktop-dialog-item > small,
+.desktop-dialog-item a {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.desktop-detail > strong {
+.desktop-dialog-item > strong {
   color: var(--text-strong);
   font-size: 13px;
 }
 
-.desktop-detail > small {
+.desktop-dialog-item > small {
   color: var(--muted-2);
   font-size: 11px;
 }
 
-.desktop-traffic {
-  border-left: 1px solid var(--border-soft);
+.desktop-dialog-domain {
+  grid-column: 1 / -1;
 }
 
-.desktop-card-footer {
+.desktop-dialog-domain > div {
   display: flex;
   min-width: 0;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 12px 18px;
+  gap: 8px;
 }
 
-.desktop-card-footer > span {
-  color: var(--muted-2);
-  font-size: 12px;
-  font-weight: 750;
-  white-space: nowrap;
+.desktop-dialog-domain a {
+  color: var(--accent);
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 13px;
+  font-weight: 800;
+  text-decoration: none;
 }
 
-.desktop-actions {
+.desktop-dialog-domain a:hover {
+  text-decoration: underline;
+}
+
+.desktop-dialog-item .traffic-meta {
+  gap: 2px;
+}
+
+.desktop-dialog-footer {
   display: flex;
-  min-width: 0;
-  justify-content: flex-end;
-  gap: 7px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid var(--border-soft);
+  padding: 14px 20px;
+}
+
+.desktop-dialog-link {
+  min-height: 32px;
+  text-decoration: none;
 }
 
 .desktop-action {
@@ -1291,6 +1404,12 @@ th:last-child {
   font-weight: 750;
 }
 
+@media (max-width: 1180px) {
+  .desktop-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 1100px) {
   .deploy-form {
     grid-template-columns: 1fr 1fr;
@@ -1338,6 +1457,10 @@ th:last-child {
   .toolbar {
     grid-template-columns: 1fr;
   }
+
+  .desktop-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 680px) {
@@ -1378,22 +1501,26 @@ th:last-child {
     grid-template-columns: 1fr;
   }
 
-  .desktop-card-details {
+  .desktop-dialog-grid {
     grid-template-columns: 1fr;
   }
 
-  .desktop-traffic {
-    border-top: 1px solid var(--border-soft);
-    border-left: 0;
+  .desktop-dialog-domain {
+    grid-column: auto;
   }
 
-  .desktop-card-footer {
+  .desktop-dialog-footer {
     align-items: stretch;
     flex-direction: column;
   }
 
-  .desktop-actions,
-  .desktop-action {
+  .desktop-dialog-actions {
+    flex-direction: column;
+  }
+
+  .desktop-dialog-actions,
+  .desktop-dialog-actions .desktop-action,
+  .desktop-dialog-link {
     width: 100%;
   }
 

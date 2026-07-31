@@ -62,12 +62,22 @@ describe('App', () => {
     render(<App />);
 
     expect(await screen.findByRole('heading', { level: 1, name: '桌面智能体' })).toBeInTheDocument();
-    expect(screen.getByText('desk.m.zenmind.cc')).toBeInTheDocument();
-    const desktopCard = screen.getByRole('article', { name: 'Lin' });
-    expect(within(desktopCard).getByText('三级域名')).toBeInTheDocument();
-    expect(within(desktopCard).getByText('用户名')).toBeInTheDocument();
-    expect(within(desktopCard).getByText('连接身份')).toBeInTheDocument();
-    expect(within(desktopCard).getByText('流量')).toBeInTheDocument();
+    expect(await screen.findByText('desk.m.zenmind.cc')).toBeInTheDocument();
+    const desktopCard = screen.getByRole('button', { name: 'Lin · 桌面详情' });
+    expect(within(desktopCard).queryByText('三级域名')).not.toBeInTheDocument();
+    expect(within(desktopCard).queryByText('用户名')).not.toBeInTheDocument();
+    expect(within(desktopCard).queryByText('流量')).not.toBeInTheDocument();
+    expect(within(desktopCard).queryByText('1 个网站应用')).not.toBeInTheDocument();
+
+    await userEvent.click(desktopCard);
+    const desktopDialog = screen.getByRole('dialog', { name: 'Lin' });
+    expect(within(desktopDialog).getByText('三级域名')).toBeInTheDocument();
+    expect(within(desktopDialog).getByText('连接身份')).toBeInTheDocument();
+    expect(within(desktopDialog).getByText('流量')).toBeInTheDocument();
+    expect(within(desktopDialog).getByText('1 个网站应用')).toBeInTheDocument();
+    await userEvent.click(within(desktopDialog).getByRole('button', { name: '关闭' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(desktopCard).toHaveFocus());
 
     await act(async () => {
       window.history.pushState({}, '', '/activity');
@@ -114,6 +124,7 @@ describe('App', () => {
 
     await userEvent.clear(screen.getByLabelText('搜索桌面智能体'));
     await userEvent.type(screen.getByLabelText('搜索桌面智能体'), 'desk');
+    await userEvent.click(screen.getByRole('button', { name: 'Lin · 桌面详情' }));
     await userEvent.click(screen.getByRole('button', { name: '关闭当前连接' }));
     await waitFor(() =>
       expect(fetchMock).toHaveBeenCalledWith(
@@ -122,6 +133,7 @@ describe('App', () => {
       )
     );
 
+    await userEvent.click(screen.getByRole('button', { name: 'Lin · 桌面详情' }));
     await userEvent.click(screen.getByRole('button', { name: '停用设备' }));
     await waitFor(() =>
       expect(fetchMock).toHaveBeenCalledWith(

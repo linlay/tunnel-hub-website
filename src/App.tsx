@@ -1,9 +1,10 @@
-import { FormEvent, ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
+import { FormEvent, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   Clock3,
   Globe2,
   Languages,
@@ -24,6 +25,7 @@ import {
   Trash2,
   UserRound,
   Wifi,
+  X,
   XCircle
 } from 'lucide-react';
 import {
@@ -808,6 +810,8 @@ function DesktopsView({
   onDeactivate: (desktop: DesktopRecord) => void;
 }) {
   const [query, setQuery] = useState('');
+  const [selectedTokenId, setSelectedTokenId] = useState('');
+  const lastDetailsTrigger = useRef<HTMLElement | null>(null);
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
     if (!needle) {
@@ -815,6 +819,36 @@ function DesktopsView({
     }
     return desktops.filter((desktop) => desktopSearchText(desktop).includes(needle));
   }, [desktops, query]);
+  const selectedDesktop = useMemo(
+    () => desktops.find((desktop) => desktop.tokenId === selectedTokenId),
+    [desktops, selectedTokenId]
+  );
+  const closeDetails = useCallback(() => {
+    setSelectedTokenId('');
+    window.setTimeout(() => lastDetailsTrigger.current?.focus(), 0);
+  }, []);
+
+  function openDetails(desktop: DesktopRecord, trigger: HTMLElement) {
+    lastDetailsTrigger.current = trigger;
+    setSelectedTokenId(desktop.tokenId);
+  }
+
+  useEffect(() => {
+    if (!selectedDesktop) {
+      return undefined;
+    }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        closeDetails();
+      }
+    };
+    document.body.classList.add('dialog-open');
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.body.classList.remove('dialog-open');
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [closeDetails, selectedDesktop]);
 
   return (
     <section className="stack desktops-view">
@@ -834,14 +868,27 @@ function DesktopsView({
             const statusTone = desktop.online ? 'good' : desktop.tokenActive ? 'warn' : 'off';
             const cardStatus = desktop.online ? 'is-online' : desktop.tokenActive ? 'is-offline' : 'is-disabled';
             return (
-              <article className={`desktop-card ${cardStatus}`} aria-label={username} key={desktop.tokenId}>
+              <article
+                aria-haspopup="dialog"
+                aria-label={`${username} · ${t('desktopDetails')}`}
+                className={`desktop-card ${cardStatus}`}
+                key={desktop.tokenId}
+                role="button"
+                tabIndex={0}
+                onClick={(event) => openDetails(desktop, event.currentTarget)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    openDetails(desktop, event.currentTarget);
+                  }
+                }}
+              >
                 <header className="desktop-card-head">
                   <div className="desktop-user">
                     <span className="desktop-avatar" aria-hidden="true">
-                      <UserRound size={19} />
+                      <UserRound size={17} />
                     </span>
                     <div>
-                      <span className="eyebrow">{t('username')}</span>
                       <h2>{username}</h2>
                       {desktop.ownerEmail && desktop.ownerEmail !== username ? <small>{desktop.ownerEmail}</small> : null}
                     </div>
@@ -849,76 +896,167 @@ function DesktopsView({
                   <StatusPill label={statusLabel} tone={statusTone} />
                 </header>
 
-                <section className="desktop-domain">
-                  <div className="desktop-domain-label">
+                <div className="desktop-card-summary">
+                  <div className="desktop-summary-row" title={desktop.publicHost}>
                     <Globe2 size={14} />
-                    <span>{t('thirdLevelDomain')}</span>
+                    <span>{desktop.publicHost}</span>
                   </div>
-                  <div className="desktop-domain-value">
-                    <a href={desktop.publicUrl || publicURL(desktop.publicHost)} target="_blank" rel="noreferrer">
-                      {desktop.publicHost}
-                    </a>
-                    <button
-                      aria-label={t('copyPublicUrl')}
-                      className="inline-icon"
-                      title={t('copyPublicUrl')}
-                      onClick={() => copyText(desktop.publicUrl || publicURL(desktop.publicHost))}
-                    >
-                      <Link2 size={14} />
-                    </button>
+                  <div className="desktop-summary-row" title={desktopConnectionIdentity(desktop)}>
+                    <Monitor size={14} />
+                    <span>{desktopConnectionIdentity(desktop)}</span>
                   </div>
-                </section>
-
-                <div className="desktop-card-details">
-                  <section className="desktop-detail">
-                    <span>{t('connectionIdentity')}</span>
-                    <strong>{desktopConnectionIdentity(desktop)}</strong>
-                    <small>{desktop.remoteAddr ? `${t('remoteAddress')}: ${desktop.remoteAddr}` : desktop.deviceId}</small>
-                    <small>
-                      {desktop.sessionId ? `${t('currentSession')}: ${shortID(desktop.sessionId)}` : `${t('currentSession')}: ${t('noSession')}`}
-                    </small>
-                    <small>
-                      {t('lastConnected')}: {desktop.lastConnectedAt ? formatTime(desktop.lastConnectedAt, locale) : t('never')}
-                    </small>
-                  </section>
-                  <section className="desktop-detail desktop-traffic">
-                    <span>{t('traffic')}</span>
-                    <TrafficMeta stats={desktop.traffic} t={t} />
-                  </section>
                 </div>
 
-                <footer className="desktop-card-footer">
-                  <span>{formatTemplate(t('webAppsCount'), { count: desktop.webAppCount })}</span>
-                  <div className="desktop-actions">
-                    <button
-                      aria-label={t('closeConnection')}
-                      className="ghost desktop-action"
-                      disabled={busy || !desktop.sessionId}
-                      title={t('closeConnection')}
-                      onClick={() => onClose(desktop)}
-                    >
-                      <XCircle size={15} />
-                      {t('closeConnection')}
-                    </button>
-                    {desktop.tokenActive ? (
-                      <button
-                        aria-label={t('deactivateDevice')}
-                        className="ghost desktop-action danger"
-                        disabled={busy}
-                        title={t('deactivateDevice')}
-                        onClick={() => onDeactivate(desktop)}
-                      >
-                        <Trash2 size={15} />
-                        {t('deactivateDevice')}
-                      </button>
-                    ) : null}
-                  </div>
+                <footer className="desktop-card-hint">
+                  <small>
+                    {t('lastConnected')}: {desktop.lastConnectedAt ? formatTime(desktop.lastConnectedAt, locale) : t('never')}
+                  </small>
+                  <ChevronRight aria-hidden="true" size={16} />
                 </footer>
               </article>
             );
           })}
         </section>
       )}
+
+      {selectedDesktop ? (
+        <div
+          className="dialog-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              closeDetails();
+            }
+          }}
+        >
+          <section
+            aria-labelledby="desktop-dialog-title"
+            aria-modal="true"
+            className="desktop-dialog"
+            role="dialog"
+          >
+            <header className="desktop-dialog-head">
+              <div className="desktop-user desktop-dialog-user">
+                <span className="desktop-avatar" aria-hidden="true">
+                  <UserRound size={19} />
+                </span>
+                <div>
+                  <span className="eyebrow">{t('desktopDetails')}</span>
+                  <h2 id="desktop-dialog-title">{desktopUsername(selectedDesktop)}</h2>
+                  {selectedDesktop.ownerEmail && selectedDesktop.ownerEmail !== desktopUsername(selectedDesktop) ? (
+                    <small>{selectedDesktop.ownerEmail}</small>
+                  ) : null}
+                </div>
+              </div>
+              <div className="desktop-dialog-head-actions">
+                <StatusPill
+                  label={selectedDesktop.online ? t('online') : selectedDesktop.tokenActive ? t('offline') : t('disabled')}
+                  tone={selectedDesktop.online ? 'good' : selectedDesktop.tokenActive ? 'warn' : 'off'}
+                />
+                <button
+                  aria-label={t('close')}
+                  autoFocus
+                  className="icon"
+                  title={t('close')}
+                  onClick={closeDetails}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            </header>
+
+            <div className="desktop-dialog-grid">
+              <section className="desktop-dialog-item desktop-dialog-domain">
+                <span>{t('thirdLevelDomain')}</span>
+                <div>
+                  <a
+                    href={selectedDesktop.publicUrl || publicURL(selectedDesktop.publicHost)}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {selectedDesktop.publicHost}
+                  </a>
+                  <button
+                    aria-label={t('copyPublicUrl')}
+                    className="inline-icon"
+                    title={t('copyPublicUrl')}
+                    onClick={() => copyText(selectedDesktop.publicUrl || publicURL(selectedDesktop.publicHost))}
+                  >
+                    <Link2 size={14} />
+                  </button>
+                </div>
+              </section>
+
+              <section className="desktop-dialog-item">
+                <span>{t('connectionIdentity')}</span>
+                <strong>{desktopConnectionIdentity(selectedDesktop)}</strong>
+                <small>{selectedDesktop.deviceId}</small>
+              </section>
+              <section className="desktop-dialog-item">
+                <span>{t('remoteAddress')}</span>
+                <strong>{selectedDesktop.remoteAddr || t('none')}</strong>
+              </section>
+              <section className="desktop-dialog-item">
+                <span>{t('currentSession')}</span>
+                <strong>{selectedDesktop.sessionId ? shortID(selectedDesktop.sessionId) : t('noSession')}</strong>
+              </section>
+              <section className="desktop-dialog-item">
+                <span>{t('lastConnected')}</span>
+                <strong>{selectedDesktop.lastConnectedAt ? formatTime(selectedDesktop.lastConnectedAt, locale) : t('never')}</strong>
+              </section>
+              <section className="desktop-dialog-item">
+                <span>{t('traffic')}</span>
+                <TrafficMeta stats={selectedDesktop.traffic} t={t} />
+              </section>
+              <section className="desktop-dialog-item">
+                <span>{t('webApp')}</span>
+                <strong>{formatTemplate(t('webAppsCount'), { count: selectedDesktop.webAppCount })}</strong>
+              </section>
+            </div>
+
+            <footer className="desktop-dialog-footer">
+              <a
+                className="ghost desktop-dialog-link"
+                href={selectedDesktop.publicUrl || publicURL(selectedDesktop.publicHost)}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <Globe2 size={15} />
+                {t('publicUrl')}
+              </a>
+              <div className="desktop-dialog-actions">
+                <button
+                  aria-label={t('closeConnection')}
+                  className="ghost desktop-action"
+                  disabled={busy || !selectedDesktop.sessionId}
+                  title={t('closeConnection')}
+                  onClick={() => {
+                    onClose(selectedDesktop);
+                    closeDetails();
+                  }}
+                >
+                  <XCircle size={15} />
+                  {t('closeConnection')}
+                </button>
+                {selectedDesktop.tokenActive ? (
+                  <button
+                    aria-label={t('deactivateDevice')}
+                    className="ghost desktop-action danger"
+                    disabled={busy}
+                    title={t('deactivateDevice')}
+                    onClick={() => {
+                      onDeactivate(selectedDesktop);
+                      closeDetails();
+                    }}
+                  >
+                    <Trash2 size={15} />
+                    {t('deactivateDevice')}
+                  </button>
+                ) : null}
+              </div>
+            </footer>
+          </section>
+        </div>
+      ) : null}
     </section>
   );
 }
