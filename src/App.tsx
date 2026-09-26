@@ -1,11 +1,10 @@
 import { FormEvent, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
-  AlertTriangle,
+  ChartNoAxesCombined,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
-  Clock3,
   Globe2,
   Languages,
   LayoutDashboard,
@@ -44,7 +43,7 @@ import {
 import { Locale, ThemeMode, TranslationKey, Translator, isLocale, isThemeMode, makeTranslator } from './lib/i18n';
 
 type LoadState = 'loading' | 'ready' | 'anonymous';
-type View = 'overview' | 'desktops' | 'webapps' | 'admins' | 'activity';
+type View = 'analytics' | 'overview' | 'desktops' | 'webapps' | 'admins' | 'activity';
 type RouteMode = 'service' | 'host';
 type EffectiveTheme = 'light' | 'dark';
 type AdminUserStatus = 'active' | 'disabled';
@@ -514,6 +513,9 @@ function Dashboard({
           <NavButton active={view === 'overview'} icon={<LayoutDashboard size={16} />} onClick={() => navigate('overview')}>
             {t('navOverview')}
           </NavButton>
+          <NavButton active={view === 'analytics'} icon={<ChartNoAxesCombined size={16} />} onClick={() => navigate('analytics')}>
+            {t('navAnalytics')}
+          </NavButton>
           <NavButton active={view === 'desktops'} icon={<Server size={16} />} onClick={() => navigate('desktops')}>
             {t('navDesktops')}
           </NavButton>
@@ -540,11 +542,11 @@ function Dashboard({
         <header className="topbar">
           <div>
             <h1>{viewTitle(view, t)}</h1>
+            {view === 'overview' || view === 'analytics' ? <p className="page-subtitle">{t(view === 'analytics' ? 'analyticsSubtitle' : 'dashboardSubtitle')}</p> : null}
           </div>
           <div className="topbar-actions">
-            <button className="ghost" onClick={refresh} title={t('refresh')}>
+            <button className="icon" onClick={refresh} title={t('refresh')} aria-label={t('refresh')}>
               <RefreshCcw size={16} />
-              {t('refresh')}
             </button>
           </div>
         </header>
@@ -554,6 +556,8 @@ function Dashboard({
 
         {view === 'overview' ? (
           <OverviewView
+            desktops={desktops}
+            onNavigate={navigate}
             locale={locale}
             overview={overview}
             range={overviewRange}
@@ -563,6 +567,11 @@ function Dashboard({
             webapps={webapps}
             onEditRoute={editRoute}
           />
+        ) : null}
+
+        {view === 'analytics' ? (
+          <AnalyticsView overview={overview} range={overviewRange} setRange={setOverviewRange}
+            desktops={desktops} webapps={webapps} locale={locale} t={t} />
         ) : null}
 
         {view === 'desktops' ? (
@@ -710,15 +719,9 @@ function UserMenu({
 }
 
 function OverviewView({
-  locale,
-  overview,
-  range,
-  recentActivity,
-  setRange,
-  t,
-  webapps,
-  onEditRoute
+  desktops, locale, overview, range, recentActivity, setRange, t, webapps, onEditRoute, onNavigate
 }: {
+  desktops: DesktopRecord[];
   locale: Locale;
   overview: OverviewResponse;
   range: TrafficRange;
@@ -727,71 +730,197 @@ function OverviewView({
   t: Translator;
   webapps: WebAppRecord[];
   onEditRoute: (route: Route) => void;
+  onNavigate: (view: View) => void;
 }) {
-  const recentConnection = overview.recentConnectionAt ? formatTime(overview.recentConnectionAt, locale) : t('never');
-  const recentIdentity = overview.recentIdentity || overview.recentDevice || t('none');
+  const inbound = overview.traffic.reduce((sum, point) => sum + point.bytesIn, 0);
+  const outbound = overview.traffic.reduce((sum, point) => sum + point.bytesOut, 0);
+  const peak = overview.traffic.reduce<OverviewResponse['traffic'][number] | undefined>(
+    (best, point) => !best || point.totalBytes > best.totalBytes ? point : best, undefined);
+  const online = desktops.filter((desktop) => desktop.online).length;
+  const enabled = webapps.filter((app) => app.active).length;
+  const topApps = [...webapps].sort((a, b) =>
+    (b.traffic.bytesIn + b.traffic.bytesOut) - (a.traffic.bytesIn + a.traffic.bytesOut)).slice(0, 5);
+  const largestTraffic = Math.max(...topApps.map((app) => app.traffic.bytesIn + app.traffic.bytesOut), 1);
+  const periodLabel = t(range === 'hour' ? 'last24Hours' : range === 'day' ? 'last30Days' : 'last12Months');
+  const count = (value: number) => new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 }).format(value);
 
   return (
-    <>
-      <section className="status-grid" aria-label={t('resourceOverview')}>
-        <MetricTile
-          icon={overview.desktopConnectionCount > 0 ? <CheckCircle2 size={18} /> : <AlertTriangle size={18} />}
-          label={t('desktopConnections')}
-          value={overview.desktopConnectionCount}
-          tone={overview.desktopConnectionCount > 0 ? 'good' : 'warn'}
-        />
-        <MetricTile icon={<Globe2 size={18} />} label={t('webAppConnections')} value={overview.webAppCount} />
-        <MetricTile icon={<Activity size={18} />} label={t('totalTraffic')} value={formatBytes(overview.totalTrafficBytes)} />
-        <MetricTile icon={<ClockIcon />} label={t('recentConnection')} value={recentConnection} />
-        <MetricTile icon={<UserRound size={18} />} label={t('recentIdentity')} value={recentIdentity} />
-        <MetricTile icon={<RouteIcon size={18} />} label={t('activeStreams')} value={overview.resources.activeStreams} />
+    <div className="dashboard">
+      <section className="status-grid dashboard-metrics" aria-label={t('resourceOverview')}>
+        <MetricTile icon={<Monitor size={16} />} label={t('onlineDesktops')} value={count(online)}
+          detail={`${t('registeredDevices')} · ${count(desktops.length)}`} tone={online ? 'good' : undefined} />
+        <MetricTile icon={<Globe2 size={16} />} label={t('activeWebApps')} value={count(enabled)}
+          detail={`${t('totalWebApps')} · ${count(webapps.length)}`} />
+        <MetricTile icon={<Activity size={16} />} label={t('totalTraffic')} value={formatBytes(overview.totalTrafficBytes)} detail={t('allTime')} />
+        <MetricTile icon={<RouteIcon size={16} />} label={t('activeStreams')} value={count(overview.resources.activeStreams)} detail={t('currentState')} />
+        <MetricTile icon={<Link2 size={16} />} label={t('totalStreams')} value={count(overview.resources.totalStreams)} detail={t('processLifetime')} />
+        <MetricTile icon={<Server size={16} />} label={t('requestTotal')}
+          value={count(webapps.reduce((sum, app) => sum + app.requestCount, 0))} detail={t('navWebApps')} />
       </section>
 
-      <section className="grid-two">
-        <section className="panel">
+      <div className="dashboard-main-grid">
+        <section className="panel dashboard-traffic">
           <div className="panel-title spread">
-            <div className="panel-title-main">
-              <Activity size={18} />
-              <h2>{t('traffic')}</h2>
-            </div>
+            <div><h2>{t('trafficTrend')}</h2><p className="panel-caption">{periodLabel} · {t('utcBuckets')}</p></div>
             <SegmentedRange value={range} onChange={setRange} t={t} />
+          </div>
+          <div className="traffic-totals">
+            <div><span>{t('periodTraffic')}</span><strong>{formatBytes(inbound + outbound)}</strong></div>
+            <div><span className="legend-in">{t('inbound')}</span><strong>{formatBytes(inbound)}</strong></div>
+            <div><span className="legend-out">{t('outbound')}</span><strong>{formatBytes(outbound)}</strong></div>
+            <div><span>{t('peakBucket')}</span><strong>{formatBytes(peak?.totalBytes ?? 0)}</strong></div>
           </div>
           <TrafficChart points={overview.traffic} t={t} />
         </section>
-
         <section className="panel">
-          <PanelTitle icon={<Server size={18} />} title={t('resourceOverview')} />
-          <div className="summary-list">
-            <SummaryRow label={t('totalDesktops')} value={overview.resources.totalDesktops} />
-            <SummaryRow label={t('onlineDesktops')} value={overview.resources.onlineDesktops} />
-            <SummaryRow label={t('totalWebApps')} value={overview.resources.totalWebApps} />
-            <SummaryRow label={t('activeWebApps')} value={overview.resources.activeWebApps} />
-            <SummaryRow label={t('totalStreams')} value={overview.resources.totalStreams} />
-            <SummaryRow label={t('recentDevice')} value={overview.recentDevice || t('none')} />
+          <PanelTitle icon={<CheckCircle2 size={16} />} title={t('resourceHealth')} />
+          <ResourceMeter label={t('onlineRate')} value={online} total={desktops.length} t={t} />
+          <ResourceMeter label={t('enabledRate')} value={enabled} total={webapps.length} t={t} />
+          <div className="connection-summary">
+            <span>{t('connectionSummary')}</span>
+            <strong>{overview.recentIdentity || overview.recentDevice || t('none')}</strong>
+            <small>{overview.recentConnectionAt ? formatTime(overview.recentConnectionAt, locale) : t('never')}</small>
           </div>
         </section>
-      </section>
+      </div>
 
-      <section className="grid-two">
+      <div className="dashboard-bottom-grid">
         <section className="panel">
-          <PanelTitle icon={<Globe2 size={18} />} title={t('webAppOverview')} />
-          <WebAppsTable
-            locale={locale}
-            readonlyDelete
-            t={t}
-            webapps={webapps.slice(0, 6)}
-            onDelete={() => undefined}
-            onEdit={onEditRoute}
-          />
+          <div className="panel-title spread">
+            <div><h2>{t('trafficRanking')}</h2><p className="panel-caption">{t('trafficRankingHint')}</p></div>
+            <button className="dashboard-link" title={t('viewAll')} aria-label={t('viewAll')} onClick={() => onNavigate('webapps')}><ChevronRight size={14} /></button>
+          </div>
+          {topApps.length ? <div className="ranking-list">{topApps.map((app, index) => {
+            const bytes = app.traffic.bytesIn + app.traffic.bytesOut;
+            return <button className="ranking-row" key={app.id} onClick={() => onEditRoute(app.route)}>
+              <span className="rank-number">{String(index + 1).padStart(2, '0')}</span>
+              <div className="rank-main"><strong>{app.name || app.publicHost}</strong><small>{app.publicHost}</small>
+                <span className="rank-track"><span style={{ width: `${bytes / largestTraffic * 100}%` }} /></span>
+              </div>
+              <div className="rank-value"><strong>{formatBytes(bytes)}</strong><small>{formatTemplate(t('requestCount'), { count: count(app.requestCount) })}</small></div>
+            </button>;
+          })}</div> : <div className="empty">{t('noWebApps')}</div>}
         </section>
-
         <section className="panel">
-          <PanelTitle icon={<Activity size={18} />} title={t('recentActivity')} />
-          <ActivityList items={recentActivity.slice(0, 6)} locale={locale} t={t} />
+          <div className="panel-title spread">
+            <h2>{t('recentActivity')}</h2>
+            <button className="dashboard-link" title={t('viewAll')} aria-label={t('viewAll')} onClick={() => onNavigate('activity')}><ChevronRight size={14} /></button>
+          </div>
+          {recentActivity.length ? <div className="dashboard-events">{recentActivity.slice(0, 5).map((item) =>
+            <div className="dashboard-event" key={item.id}>
+              <span className={`event-dot ${item.error || (item.statusCode ?? 0) >= 400 ? 'has-error' : ''}`} />
+              <div><strong>{item.message}</strong><small>{activityFilterLabel(item.objectType, t)}{item.publicHost ? ` · ${item.publicHost}` : ''}</small></div>
+              <time dateTime={item.createdAt}>{formatTime(item.createdAt, locale)}</time>
+            </div>)}</div> : <div className="empty">{t('noActivity')}</div>}
         </section>
-      </section>
-    </>
+      </div>
+    </div>
   );
+}
+
+function ResourceMeter({ label, value, total, t }: { label: string; value: number; total: number; t: Translator }) {
+  const percentage = total > 0 ? Math.min(100, value / total * 100) : 0;
+  return <div className="resource-meter">
+    <div><span>{label}</span><strong>{total ? `${Math.round(percentage)}%` : '—'}</strong></div>
+    <div className="resource-track" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percentage}
+      aria-valuetext={total ? `${value} / ${total}` : t('noSamples')}><span style={{ width: `${percentage}%` }} /></div>
+    <small>{total ? `${value} / ${total}` : t('noSamples')}</small>
+  </div>;
+}
+
+function AnalyticsView({ overview, range, setRange, desktops, webapps, locale, t }: {
+  overview: OverviewResponse;
+  range: TrafficRange;
+  setRange: (range: TrafficRange) => void;
+  desktops: DesktopRecord[];
+  webapps: WebAppRecord[];
+  locale: Locale;
+  t: Translator;
+}) {
+  const [resourceType, setResourceType] = useState<'desktop' | 'webapp'>('webapp');
+  const [sortBy, setSortBy] = useState<'traffic' | 'requests'>('traffic');
+  const [query, setQuery] = useState('');
+  const [activeOnly, setActiveOnly] = useState(false);
+  const points = overview.traffic;
+  const inbound = points.reduce((sum, point) => sum + point.bytesIn, 0);
+  const outbound = points.reduce((sum, point) => sum + point.bytesOut, 0);
+  const total = inbound + outbound;
+  const peak = points.reduce((maximum, point) => Math.max(maximum, point.totalBytes), 0);
+  const nonzero = points.filter((point) => point.totalBytes > 0).length;
+  const periodLabel = t(range === 'hour' ? 'last24Hours' : range === 'day' ? 'last30Days' : 'last12Months');
+  const integer = (value: number) => new Intl.NumberFormat(locale).format(value);
+  const percentage = (value: number, sum: number) => sum ? `${(value / sum * 100).toFixed(1)}%` : '—';
+  const rows = resourceType === 'webapp'
+    ? webapps.map((app) => ({ id: app.id, name: app.name || app.publicHost, host: app.publicHost, requests: app.requestCount, bytesIn: app.traffic.bytesIn, bytesOut: app.traffic.bytesOut }))
+    : desktops.map((desktop) => ({ id: desktop.deviceId, name: desktopDisplayName(desktop), host: desktop.publicHost, requests: desktop.traffic.requestCount, bytesIn: desktop.traffic.bytesIn, bytesOut: desktop.traffic.bytesOut }));
+  const allResourceBytes = rows.reduce((sum, row) => sum + row.bytesIn + row.bytesOut, 0);
+  const rankedRows = rows.filter((row) => `${row.name} ${row.host}`.toLowerCase().includes(query.trim().toLowerCase()))
+    .sort((a, b) => sortBy === 'traffic' ? (b.bytesIn + b.bytesOut) - (a.bytesIn + a.bytesOut) : b.requests - a.requests);
+  const visiblePoints = [...points].filter((point) => !activeOnly || point.totalBytes > 0).reverse();
+
+  return <div className="dashboard analytics">
+    <section className="analytics-period" aria-label={t('periodScope')}>
+      <div><strong>{periodLabel}</strong><span>{t('utcBuckets')}</span></div>
+      <SegmentedRange value={range} onChange={setRange} t={t} />
+    </section>
+    <section className="status-grid dashboard-metrics analytics-metrics" aria-label={t('periodAnalysis')}>
+      <MetricTile icon={<Activity size={16} />} label={t('periodTraffic')} value={formatBytes(total)} detail={periodLabel} />
+      <MetricTile icon={<ChartNoAxesCombined size={16} />} label={t('averageBucket')} value={formatBytes(points.length ? total / points.length : 0)} detail={t('allBuckets')} />
+      <MetricTile icon={<RouteIcon size={16} />} label={t('peakBucket')} value={formatBytes(peak)} detail={periodLabel} />
+      <MetricTile icon={<CheckCircle2 size={16} />} label={t('nonzeroBuckets')} value={`${nonzero} / ${points.length}`} detail={t('allBuckets')} />
+    </section>
+    <div className="dashboard-main-grid">
+      <section className="panel dashboard-traffic">
+        <div className="panel-title spread"><h2>{t('trafficTrend')}</h2>
+          <div className="analytics-legend"><span className="legend-in">{t('inbound')}</span><span className="legend-out">{t('outbound')}</span></div>
+        </div>
+        <TrafficChart points={points} t={t} />
+        <p className="panel-caption">{t('bucketCount')}</p>
+      </section>
+      <section className="panel">
+        <PanelTitle icon={<Activity size={16} />} title={t('trafficSplit')} />
+        <div className="traffic-composition" role="img" aria-label={`${t('inbound')} ${percentage(inbound, total)}, ${t('outbound')} ${percentage(outbound, total)}`}>
+          <span style={{ width: `${total ? inbound / total * 100 : 0}%` }} />
+          <span style={{ width: `${total ? outbound / total * 100 : 0}%` }} />
+        </div>
+        <div className="composition-row"><span className="legend-in">{t('inbound')}</span><strong>{formatBytes(inbound)}</strong><small>{percentage(inbound, total)}</small></div>
+        <div className="composition-row"><span className="legend-out">{t('outbound')}</span><strong>{formatBytes(outbound)}</strong><small>{percentage(outbound, total)}</small></div>
+        {!total ? <p className="panel-caption">{t('noTraffic')}</p> : null}
+      </section>
+    </div>
+    <section className="panel">
+      <div className="panel-title spread">
+        <div><h2>{t('resourceRanking')}</h2><p className="panel-caption">{t('rankingScope')}</p></div>
+        <div className="analytics-controls">
+          <div className="segmented" role="group" aria-label={t('rankingType')}>
+            <button className={resourceType === 'webapp' ? 'active' : ''} onClick={() => setResourceType('webapp')}>{t('navWebApps')}</button>
+            <button className={resourceType === 'desktop' ? 'active' : ''} onClick={() => setResourceType('desktop')}>{t('navDesktops')}</button>
+          </div>
+          <select aria-label={t('rankingSort')} value={sortBy} onChange={(event) => setSortBy(event.target.value as 'traffic' | 'requests')}>
+            <option value="traffic">{t('sortTraffic')}</option><option value="requests">{t('sortRequests')}</option>
+          </select>
+        </div>
+      </div>
+      <SearchField label={t('rankingSearch')} value={query} onChange={setQuery} />
+      <DataTable empty={t('noMatchingResources')}
+        columns={[t('name'), t('requestNumber'), t('inbound'), t('outbound'), t('totalBytes'), t('trafficShare')]}
+        rows={rankedRows.map((row) => [
+          <div className="table-meta" key={row.id}><strong>{row.name}</strong><small>{row.host}</small></div>,
+          integer(row.requests), formatBytes(row.bytesIn), formatBytes(row.bytesOut),
+          formatBytes(row.bytesIn + row.bytesOut), percentage(row.bytesIn + row.bytesOut, allResourceBytes)
+        ])} />
+    </section>
+    <section className="panel">
+      <div className="panel-title spread"><h2>{t('bucketDetails')}</h2>
+        <label className="toggle-row"><input type="checkbox" checked={activeOnly} onChange={(event) => setActiveOnly(event.target.checked)} />{t('activeBucketsOnly')}</label>
+      </div>
+      <DataTable empty={t('noTraffic')} columns={[t('bucketTime'), t('inbound'), t('outbound'), t('totalBytes'), t('trafficShare')]}
+        rows={visiblePoints.map((point) => [
+          <time key={point.bucket} dateTime={point.bucket}>{range === 'month' ? point.bucket.slice(0, 7) : point.bucket.slice(0, 16).replace('T', ' ')}</time>,
+          formatBytes(point.bytesIn), formatBytes(point.bytesOut), formatBytes(point.totalBytes), percentage(point.totalBytes, total)
+        ])} />
+    </section>
+  </div>;
 }
 
 function DesktopsView({
@@ -1168,9 +1297,8 @@ function WebAppsView({
             />
             {t('enabled')}
           </label>
-          <button className="primary" disabled={busy || desktopOptions.length === 0}>
+          <button className="primary icon-action" title={routeForm.id ? t('save') : t('deployWebApp')} aria-label={routeForm.id ? t('save') : t('deployWebApp')} disabled={busy || desktopOptions.length === 0}>
             {routeForm.id ? <Save size={16} /> : <Plus size={16} />}
-            {routeForm.id ? t('save') : t('deployWebApp')}
           </button>
         </form>
       </section>
@@ -1208,7 +1336,7 @@ function AdminUsersView({
   onSave: (event: FormEvent) => void;
 }) {
   return (
-    <section className="grid-two">
+    <section className="grid-two admin-layout">
       <section className="panel">
         <PanelTitle icon={<ShieldCheck size={18} />} title={adminForm.id ? t('editAdminUser') : t('createAdminUser')} />
         <form className="deploy-form compact-form" onSubmit={onSave}>
@@ -1446,38 +1574,31 @@ function SegmentedRange({ value, onChange, t }: { value: TrafficRange; onChange:
 }
 
 function TrafficChart({ points, t }: { points: OverviewResponse['traffic']; t: Translator }) {
-  if (points.length === 0) {
+  if (points.length === 0 || points.every((point) => point.totalBytes === 0)) {
     return <div className="empty">{t('noTraffic')}</div>;
   }
   const max = Math.max(...points.map((point) => point.totalBytes), 1);
   return (
     <div className="traffic-chart" aria-label={t('traffic')}>
-      {points.map((point) => (
-        <div className="traffic-bar" key={point.bucket}>
+      {points.map((point, index) => (
+        <div className="traffic-bar" key={point.bucket} tabIndex={0}
+          aria-label={`${point.label}, ${t('inbound')} ${formatBytes(point.bytesIn)}, ${t('outbound')} ${formatBytes(point.bytesOut)}`}>
+          <div className="traffic-tooltip" aria-hidden="true"><strong>{point.label} UTC</strong><span>{t('inbound')} · {formatBytes(point.bytesIn)}</span><span>{t('outbound')} · {formatBytes(point.bytesOut)}</span></div>
           <div className="traffic-track">
             <span
               className="traffic-fill in"
-              style={{ height: `${Math.max(3, (point.bytesIn / max) * 100)}%` }}
+              style={{ height: `${(point.bytesIn / max) * 100}%` }}
               title={formatTemplate(t('bytesInValue'), { value: formatBytes(point.bytesIn) })}
             />
             <span
               className="traffic-fill out"
-              style={{ height: `${Math.max(3, (point.bytesOut / max) * 100)}%` }}
+              style={{ height: `${(point.bytesOut / max) * 100}%` }}
               title={formatTemplate(t('bytesOutValue'), { value: formatBytes(point.bytesOut) })}
             />
           </div>
-          <small>{point.label}</small>
+          <small className={index % Math.ceil(points.length / 6) === 0 ? 'chart-tick' : 'chart-tick hidden-tick'}>{point.label}</small>
         </div>
       ))}
-    </div>
-  );
-}
-
-function SummaryRow({ label, value }: { label: string; value: ReactNode }) {
-  return (
-    <div className="summary-row">
-      <span>{label}</span>
-      <strong>{value}</strong>
     </div>
   );
 }
@@ -1505,12 +1626,14 @@ function MetricTile({
   icon,
   label,
   value,
-  tone
+  tone,
+  detail
 }: {
   icon: ReactNode;
   label: string;
   value: string | number;
   tone?: 'good' | 'warn';
+  detail?: string;
 }) {
   const textValue = String(value);
   const textClass = textValue.length > 12 ? ' text' : '';
@@ -1519,6 +1642,7 @@ function MetricTile({
       <div>{icon}</div>
       <span>{label}</span>
       <strong>{value}</strong>
+      {detail ? <small className="metric-detail">{detail}</small> : null}
     </div>
   );
 }
@@ -1572,9 +1696,6 @@ function StatusPill({ label, tone }: { label: string; tone: 'good' | 'warn' | 'o
   return <span className={`pill ${tone}`}>{label}</span>;
 }
 
-function ClockIcon() {
-  return <Clock3 size={18} />;
-}
 
 function webAppStatus(webapp: WebAppRecord, t: Translator) {
   if (!webapp.tokenId) {
@@ -1670,6 +1791,7 @@ function webappSearchText(webapp: WebAppRecord) {
 
 function viewTitle(view: View, t: Translator) {
   const titles: Record<View, TranslationKey> = {
+    analytics: 'navAnalytics',
     overview: 'navOverview',
     desktops: 'navDesktops',
     webapps: 'navWebApps',
@@ -1681,6 +1803,8 @@ function viewTitle(view: View, t: Translator) {
 
 function viewFromPath(path: string): View {
   switch (path) {
+    case '/analytics':
+      return 'analytics';
     case '/desktops':
       return 'desktops';
     case '/webapps':
@@ -1697,6 +1821,7 @@ function viewFromPath(path: string): View {
 
 function viewPath(view: View) {
   const paths: Record<View, string> = {
+    analytics: '/analytics',
     overview: '/overview',
     desktops: '/desktops',
     webapps: '/webapps',

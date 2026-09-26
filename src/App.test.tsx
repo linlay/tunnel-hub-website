@@ -25,6 +25,72 @@ afterEach(() => {
 });
 
 describe('App', () => {
+
+  it('opens analytics directly, changes periods, and switches cumulative resource rankings', async () => {
+    window.history.replaceState({}, '', '/analytics');
+    const fetchMock = installFetchMock(dashboardFixture());
+    render(<App />);
+    await screen.findByRole('heading', { name: '统计分析' });
+    await screen.findByText('app.wa.zenmind.cc');
+    expect(screen.getByText('累计统计 · 不受上方时段选择影响')).toBeInTheDocument();
+    expect(screen.getByText('平均每时段').parentElement).toHaveTextContent('6.0 KB');
+    expect(screen.getByRole('img')).toHaveAttribute('aria-label', '入站流量 33.3%, 出站流量 66.7%');
+    await userEvent.click(screen.getByRole('button', { name: '月' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/admin/overview?range=month', expect.anything()));
+    await userEvent.click(within(screen.getByRole('group', { name: '排行对象' })).getByRole('button', { name: '桌面智能体' }));
+    expect(screen.getByText('desk.m.zenmind.cc')).toBeInTheDocument();
+    expect(screen.queryByText('app.wa.zenmind.cc')).not.toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('搜索名称或域名'), 'missing');
+    expect(screen.getByText('没有匹配的资源')).toBeInTheDocument();
+  });
+
+  it('sorts analytics resource rows by requests and filters zero-traffic buckets', async () => {
+    window.history.replaceState({}, '', '/analytics');
+    const fixture = dashboardFixture();
+    fixture.webapps.push({ ...fixture.webapps[0], id: 'another-app', name: 'Many requests', publicHost: 'another.example', requestCount: 100, traffic: { requestCount: 100, bytesIn: 1, bytesOut: 1 } });
+    fixture.overview.traffic.push({ bucket: '2026-06-18T09:00:00.000Z', label: '09:00', bytesIn: 0, bytesOut: 0, totalBytes: 0 });
+    installFetchMock(fixture);
+    render(<App />);
+    await screen.findByText('another.example');
+    const ranking = screen.getByRole('heading', { name: '资源排行' }).closest('section')!;
+    expect(within(ranking).getAllByRole('row')[1]).toHaveTextContent('app.wa.zenmind.cc');
+    await userEvent.selectOptions(screen.getByLabelText('排行排序'), 'requests');
+    expect(within(ranking).getAllByRole('row')[1]).toHaveTextContent('another.example');
+    expect(screen.getByText('2026-06-18 09:00')).toBeInTheDocument();
+    await userEvent.click(screen.getByLabelText('仅有流量时段'));
+    expect(screen.queryByText('2026-06-18 09:00')).not.toBeInTheDocument();
+    expect(screen.getByText('2026-06-18 08:00')).toBeInTheDocument();
+  });
+
+  it('shows period totals separately from all-time traffic and links to full activity', async () => {
+    const fetchMock = installFetchMock(dashboardFixture());
+    render(<App />);
+    await screen.findByRole('heading', { name: '仪表盘' });
+    await waitFor(() => expect(screen.getByText('时段流量').parentElement).toHaveTextContent('6.0 KB'));
+    expect(screen.getByText('15 KB')).toBeInTheDocument();
+    expect(screen.getByRole('meter', { name: '设备在线率' })).toHaveAttribute('aria-valuenow', '100');
+    expect(screen.getByRole('meter', { name: '应用启用率' })).toHaveAttribute('aria-valuenow', '100');
+    await userEvent.click(screen.getByRole('button', { name: '天' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/admin/overview?range=day', expect.anything()));
+    expect(screen.getByText(/最近 30 天/)).toBeInTheDocument();
+    const activityPanel = screen.getByRole('heading', { name: '最近活动' }).closest('section')!;
+    await userEvent.click(within(activityPanel).getByRole('button', { name: '查看全部' }));
+    expect(window.location.pathname).toBe('/activity');
+  });
+
+  it('does not report a healthy percentage when no devices or apps exist', async () => {
+    const fixture = dashboardFixture();
+    fixture.desktops = [];
+    fixture.webapps = [];
+    fixture.overview.traffic = [];
+    installFetchMock(fixture);
+    render(<App />);
+    await screen.findByRole('heading', { name: '仪表盘' });
+    expect(screen.getByRole('meter', { name: '设备在线率' })).toHaveAttribute('aria-valuetext', '暂无数据');
+    expect(screen.getByRole('meter', { name: '应用启用率' })).toHaveAttribute('aria-valuetext', '暂无数据');
+    expect(screen.getByText('暂无流量')).toBeInTheDocument();
+  });
+
   it('shows login when session is anonymous and submits credentials', async () => {
     const fetchMock = installFetchMock({ authenticated: false });
 
@@ -43,11 +109,11 @@ describe('App', () => {
 
     render(<App />);
 
-    expect(await screen.findByRole('heading', { name: '概览' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '仪表盘' })).toBeInTheDocument();
     await waitFor(() => expect(window.location.pathname).toBe('/overview'));
 
     const nav = screen.getByRole('navigation', { name: 'Main' });
-    expect(within(nav).getByRole('button', { name: /概览/i })).toHaveClass('active');
+    expect(within(nav).getByRole('button', { name: /仪表盘/i })).toHaveClass('active');
     expect(within(nav).getByRole('button', { name: /桌面智能体/i })).toBeInTheDocument();
     expect(within(nav).getByRole('button', { name: /网站应用/i })).toBeInTheDocument();
     expect(within(nav).getByRole('button', { name: /活动日志/i })).toBeInTheDocument();
@@ -90,7 +156,7 @@ describe('App', () => {
       window.dispatchEvent(new PopStateEvent('popstate'));
     });
     await waitFor(() => expect(window.location.pathname).toBe('/overview'));
-    expect(screen.getByRole('heading', { name: '概览' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '仪表盘' })).toBeInTheDocument();
   });
 
   it('opens admin user management from the hidden user menu route', async () => {
@@ -98,7 +164,7 @@ describe('App', () => {
 
     render(<App />);
 
-    await screen.findByRole('heading', { name: '概览' });
+    await screen.findByRole('heading', { name: '仪表盘' });
     await userEvent.click(screen.getByRole('button', { name: /admin/i }));
     await userEvent.click(screen.getByRole('menuitem', { name: /管理员管理/i }));
 
@@ -200,7 +266,7 @@ describe('App', () => {
 
     render(<App />);
 
-    await screen.findByRole('heading', { name: '概览' });
+    await screen.findByRole('heading', { name: '仪表盘' });
     await userEvent.click(screen.getByRole('button', { name: /admin/i }));
     await userEvent.click(screen.getByRole('button', { name: 'EN' }));
 
@@ -214,7 +280,7 @@ describe('App', () => {
 
     render(<App />);
 
-    await screen.findByRole('heading', { name: '概览' });
+    await screen.findByRole('heading', { name: '仪表盘' });
     await userEvent.click(screen.getByRole('button', { name: /admin/i }));
     await userEvent.click(screen.getByRole('button', { name: /黑夜/i }));
 
