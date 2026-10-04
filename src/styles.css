@@ -1880,3 +1880,95 @@ th { border-top: 0; }
   .sidebar .nav-item { flex-direction: column; gap: 4px; padding: 7px 2px; font-size: 9px; }
   .analytics-period > div:first-child { display: grid; gap: 4px; }
 }
+
+/* Mobile overrides stay after the desktop refinements above. */
+@media (max-width: 980px) {
+  .dashboard .traffic-chart {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .stack,
+  .workspace > *,
+  .deploy-form > *,
+  .traffic-totals > div {
+    min-width: 0;
+  }
+
+  .topbar > div:first-child { min-width: 0; }
+  .topbar-actions { flex-shrink: 0; }
+  .page-subtitle, .alert, .error-line { overflow-wrap: anywhere; }
+
+  /* Keep wide data tables inside their own swipeable area. */
+  .table-wrap { max-width: 100%; overscroll-behavior-x: contain; }
+  table { min-width: 900px; }
+  td:last-child, th:last-child { width: 112px; }
+  .host-cell .inline-icon { flex-shrink: 0; }
+
+  .traffic-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .traffic-totals strong { overflow-wrap: anywhere; }
+  .dashboard .traffic-chart {
+    gap: 2px;
+  }
+  .dashboard .traffic-bar .chart-tick { width: 40px; font-size: 8px; }
+  .dashboard .traffic-bar .hidden-tick { width: 0; }
+  .dashboard .traffic-bar:last-child .chart-tick { justify-self: end; text-align: right; }
+  .traffic-bar:focus .traffic-tooltip { display: grid; gap: 5px; }
+
+  input:not([type='checkbox']), select,
+  .analytics-controls select {
+    min-height: 44px;
+    font-size: 16px;
+  }
+  .primary, .ghost, .icon, .inline-icon, .menu-command,
+  .sidebar .user-trigger, .dashboard-link,
+  .segmented button, .filter-tabs button, .menu-segmented button,
+  .dashboard .range-segmented button, .analytics-controls .segmented button {
+    min-height: 44px;
+  }
+  .icon, .inline-icon, .icon-action, .dashboard-link { width: 44px; flex-shrink: 0; }
+  .segmented, .dashboard .range-segmented, .analytics-controls .segmented { height: auto; }
+  .toggle-row { min-height: 44px; }
+  .analytics .toggle-row { height: auto; }
+  .analytics-period { flex-wrap: wrap; }
+  .analytics-controls select { width: 100%; }
+
+  .dialog-backdrop { padding: 10px; }
+  .desktop-dialog {
+    max-height: calc(100vh - 20px);
+    max-height: calc(100dvh - 20px);
+    overscroll-behavior: contain;
+  }
+  .desktop-dialog-head, .desktop-dialog-grid, .desktop-dialog-footer { padding: 14px; }
+  .desktop-dialog-head { gap: 8px; }
+  .desktop-dialog-head-actions { flex-shrink: 0; gap: 4px; }
+  .desktop-dialog-user .desktop-avatar { display: none; }
+  .desktop-dialog-item > strong,
+  .desktop-dialog-item > small,
+  .desktop-dialog-item a {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 680px) {
+  .sidebar { gap: 12px 8px; }
+  .brand { min-width: 0; gap: 8px; }
+  .brand-icon { flex-shrink: 0; }
+  .brand strong { font-size: 14px; }
+  .sidebar .user-trigger { padding: 0 8px; gap: 5px; }
+  .sidebar .user-trigger span { max-width: 52px; }
+  .sidebar .user-popover { width: min(280px, calc(100vw - 28px)); }
+  .sidebar .nav-item { min-height: 52px; font-size: 11px; overflow-wrap: anywhere; }
+  .workspace { padding: 16px 12px; }
+  .dashboard .range-segmented { width: 100%; }
+  .activity-main strong, .activity-main small, .activity-row code {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .login-shell { padding: 16px; }
+  .login-panel { padding: 24px; min-width: 0; }
+}
